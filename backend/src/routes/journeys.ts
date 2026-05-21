@@ -4,6 +4,7 @@ import { db } from "../db.js";
 import { requirePerm } from "../middleware/auth.js";
 import { activeBrandIds, canAccessBrand } from "../lib/rbac.js";
 import { logAudit } from "../services/audit.js";
+import { runJourney, runActiveJourneys } from "../services/journey-engine.js";
 
 export const journeysRouter = Router();
 
@@ -87,6 +88,35 @@ journeysRouter.delete("/:id", requirePerm("journey.delete"), async (req, res) =>
   await db.journey.delete({ where: { id: req.params.id } });
   await logAudit({ userId: user.id, action: "journey.delete", entityType: "Journey", entityId: req.params.id });
   res.json({ ok: true });
+});
+
+// Execute a journey now. ?dryRun=1 (or { dryRun: true }) simulates without
+// sending or mutating stats — useful for previewing the audience + paths.
+journeysRouter.post("/:id/run", requirePerm("journey.update"), async (req, res) => {
+  const user = req.user!;
+  const existing = await db.journey.findUnique({ where: { id: req.params.id } });
+  if (!existing || !canAccessBrand(user, existing.brandId)) return res.status(404).json({ error: "Not found" });
+  const dryRun = req.query.dryRun === "1" || req.body?.dryRun === true;
+  const result = await runJourney(req.params.id, { dryRun });
+  await logAudit({
+    userId: user.id, action: dryRun ? "journey.simulate" : "journey.run",
+    entityType: "Journey", entityId: req.params.id,
+    metadata: { entered: result.entered, sent: result.messagesSent, conversions: result.conversions },
+  });
+  res.json({ result });
+});
+
+// Execute every ACTIVE journey the user can reach (respects X-Active-Brand).
+journeysRouter.post("/run-all", requirePerm("journey.update"), async (req, res) => {
+  const user = req.user!;
+  const brandIds = activeBrandIds(user, req.activeBrand);
+  const dryRun = req.query.dryRun === "1" || req.body?.dryRun === true;
+  const results = await runActiveJourneys({ brandIds, dryRun });
+  await logAudit({
+    userId: user.id, action: dryRun ? "journey.simulate_all" : "journey.run_all",
+    entityType: "Journey", metadata: { journeys: results.length },
+  });
+  res.json({ results });
 });
 
 // builder bootstrap data: segments + templates (+ optional existing journey)

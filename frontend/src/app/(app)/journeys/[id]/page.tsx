@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { JourneyCanvas } from "./canvas";
 import { JourneyStatusButton } from "./status-button";
+import { JourneyRunButton } from "./run-button";
 import { parseJSON, formatNum, formatPct } from "@/lib/utils";
 import { Pencil } from "lucide-react";
 
@@ -31,6 +32,7 @@ export default async function JourneyDetail({ params }: { params: Promise<{ id: 
         actions={
           <>
             <Badge variant={j.status === "ACTIVE" ? "success" : j.status === "PAUSED" ? "warning" : "default"}>{j.status}</Badge>
+            <JourneyRunButton id={j.id} />
             <JourneyStatusButton id={j.id} status={j.status as "DRAFT" | "ACTIVE" | "PAUSED"} />
             <Link href={`/journeys/builder?id=${j.id}`}>
               <Button size="sm"><Pencil size={14} /> Edit</Button>

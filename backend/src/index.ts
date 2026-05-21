@@ -13,6 +13,7 @@ import { adminRouter } from "./routes/admin.js";
 import { crossSellRouter } from "./routes/crosssell.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { analyticsRouter } from "./routes/analytics.js";
+import { startJourneyScheduler } from "./services/journey-engine.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 4000);
@@ -45,4 +46,7 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   res.status(500).json({ error: "Internal server error" });
 });
 
-app.listen(PORT, () => console.log(`🚀 Backend API on http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`🚀 Backend API on http://localhost:${PORT}`);
+  startJourneyScheduler();
+});

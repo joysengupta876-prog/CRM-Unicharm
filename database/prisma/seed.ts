@@ -224,36 +224,150 @@ async function main() {
     });
   }
 
-  // Journeys
+  // Journeys — full lifecycle set per brand. Node configs are populated so the
+  // journey engine (backend/src/services/journey-engine.ts) can execute them.
   for (const b of brands) {
-    await db.journey.create({
-      data: {
-        brandId: b.id,
+    const segs = await db.segment.findMany({ where: { brandId: b.id } });
+    const vipSeg = segs.find((s) => s.name.includes("VIP"));
+    const atRiskSeg = segs.find((s) => s.name.includes("At-Risk"));
+
+    const journeys = [
+      {
         name: `${b.name} – Onboarding`,
         trigger: "EVENT",
-        triggerConfig: JSON.stringify({ event: "signup" }),
-        graph: JSON.stringify({
+        triggerConfig: { event: "signup" },
+        status: "ACTIVE", runs: 1240, conversions: 312,
+        graph: {
           nodes: [
-            { id: "n1", type: "trigger", label: "Signup", x: 60, y: 80 },
-            { id: "n2", type: "wait", label: "Wait 1h", x: 260, y: 80 },
-            { id: "n3", type: "message", label: "WhatsApp: welcome_v1", x: 460, y: 80 },
-            { id: "n4", type: "branch", label: "Opened?", x: 660, y: 80 },
-            { id: "n5", type: "message", label: "Email: welcome_offer", x: 860, y: 20 },
-            { id: "n6", type: "wait", label: "Wait 2d", x: 860, y: 140 },
+            { id: "n1", type: "trigger", label: "Signup", x: 60, y: 80, config: { event: "signup" } },
+            { id: "n2", type: "wait", label: "Wait 1h", x: 260, y: 80, config: { amount: 1, unit: "hours" } },
+            { id: "n3", type: "message", label: "WhatsApp: welcome_v1", x: 460, y: 80, config: { channel: "WHATSAPP", templateName: "welcome_v1" } },
+            { id: "n4", type: "branch", label: "Opened?", x: 660, y: 80, config: { field: "lastMessageOpened", op: "eq", value: "true" } },
+            { id: "n5", type: "message", label: "Email: welcome offer", x: 860, y: 20, config: { channel: "EMAIL", subject: "A welcome gift", body: "Use WELCOME10 for 10% off your first order." } },
+            { id: "n6", type: "wait", label: "Wait 2d", x: 860, y: 140, config: { amount: 2, unit: "days" } },
           ],
           edges: [
-            { from: "n1", to: "n2" },
-            { from: "n2", to: "n3" },
-            { from: "n3", to: "n4" },
-            { from: "n4", to: "n5", label: "yes" },
-            { from: "n4", to: "n6", label: "no" },
+            { id: "e1", from: "n1", to: "n2" },
+            { id: "e2", from: "n2", to: "n3" },
+            { id: "e3", from: "n3", to: "n4" },
+            { id: "e4", from: "n4", to: "n5", label: "yes" },
+            { id: "e5", from: "n4", to: "n6", label: "no" },
           ],
-        }),
-        status: "ACTIVE",
-        runs: 1240,
-        conversions: 312,
+        },
       },
-    });
+      {
+        name: `${b.name} – Abandoned Cart Recovery`,
+        trigger: "EVENT",
+        triggerConfig: { event: "abandon_cart" },
+        status: "ACTIVE", runs: 860, conversions: 173,
+        graph: {
+          nodes: [
+            { id: "n1", type: "trigger", label: "Cart abandoned", x: 60, y: 80, config: { event: "abandon_cart" } },
+            { id: "n2", type: "wait", label: "Wait 1h", x: 260, y: 80, config: { amount: 1, unit: "hours" } },
+            { id: "n3", type: "message", label: "WhatsApp: reminder", x: 460, y: 80, config: { channel: "WHATSAPP", templateName: "welcome_v1" } },
+            { id: "n4", type: "branch", label: "Purchased?", x: 660, y: 80, config: { field: "totalOrders", op: "gt", value: "0" } },
+            { id: "n5", type: "message", label: "SMS: last-chance offer", x: 860, y: 140, config: { channel: "SMS", body: "Still thinking it over? Your cart is waiting — 10% off if you check out today." } },
+          ],
+          edges: [
+            { id: "e1", from: "n1", to: "n2" },
+            { id: "e2", from: "n2", to: "n3" },
+            { id: "e3", from: "n3", to: "n4" },
+            { id: "e4", from: "n4", to: "n5", label: "no" },
+          ],
+        },
+      },
+      {
+        name: `${b.name} – Win-Back (At-Risk)`,
+        trigger: "SEGMENT_ENTRY",
+        triggerConfig: { segmentId: atRiskSeg?.id ?? "" },
+        status: "ACTIVE", runs: 540, conversions: 96,
+        graph: {
+          nodes: [
+            { id: "n1", type: "trigger", label: "Enters At-Risk", x: 60, y: 80, config: { segmentId: atRiskSeg?.id ?? "" } },
+            { id: "n2", type: "message", label: "WhatsApp: winback_v1", x: 260, y: 80, config: { channel: "WHATSAPP", templateName: "winback_v1" } },
+            { id: "n3", type: "wait", label: "Wait 3d", x: 460, y: 80, config: { amount: 3, unit: "days" } },
+            { id: "n4", type: "branch", label: "Recovered?", x: 660, y: 80, config: { field: "churnScore", op: "lt", value: "0.7" } },
+            { id: "n5", type: "message", label: "Email: deeper offer", x: 860, y: 140, config: { channel: "EMAIL", subject: "We really miss you", body: "Here's 20% off to come back to " + b.name + "." } },
+          ],
+          edges: [
+            { id: "e1", from: "n1", to: "n2" },
+            { id: "e2", from: "n2", to: "n3" },
+            { id: "e3", from: "n3", to: "n4" },
+            { id: "e4", from: "n4", to: "n5", label: "no" },
+          ],
+        },
+      },
+      {
+        name: `${b.name} – Post-Purchase Nurture`,
+        trigger: "EVENT",
+        triggerConfig: { event: "purchase" },
+        status: "ACTIVE", runs: 2110, conversions: 388,
+        graph: {
+          nodes: [
+            { id: "n1", type: "trigger", label: "Purchase", x: 60, y: 80, config: { event: "purchase" } },
+            { id: "n2", type: "message", label: "WhatsApp: order_confirm", x: 260, y: 80, config: { channel: "WHATSAPP", templateName: "order_confirm" } },
+            { id: "n3", type: "wait", label: "Wait 7d", x: 460, y: 80, config: { amount: 7, unit: "days" } },
+            { id: "n4", type: "message", label: "Push: cross-sell", x: 660, y: 80, config: { channel: "PUSH", subject: "Picked for you", body: "Items that pair well with your last order." } },
+          ],
+          edges: [
+            { id: "e1", from: "n1", to: "n2" },
+            { id: "e2", from: "n2", to: "n3" },
+            { id: "e3", from: "n3", to: "n4" },
+          ],
+        },
+      },
+      {
+        name: `${b.name} – Reactivation (Dormant)`,
+        trigger: "SCHEDULE",
+        triggerConfig: { schedule: "0 9 * * *" },
+        status: "PAUSED", runs: 0, conversions: 0,
+        graph: {
+          nodes: [
+            { id: "n1", type: "trigger", label: "Daily 9 AM", x: 60, y: 80, config: { schedule: "0 9 * * *" } },
+            { id: "n2", type: "branch", label: "Churned?", x: 260, y: 80, config: { field: "lifecycle", op: "eq", value: "CHURNED" } },
+            { id: "n3", type: "message", label: "Email: come back", x: 460, y: 20, config: { channel: "EMAIL", subject: "It's been a while", body: "A lot has changed at " + b.name + ". Here's 25% off to take a look." } },
+          ],
+          edges: [
+            { id: "e1", from: "n1", to: "n2" },
+            { id: "e2", from: "n2", to: "n3", label: "yes" },
+          ],
+        },
+      },
+      {
+        name: `${b.name} – VIP Nurture`,
+        trigger: "SEGMENT_ENTRY",
+        triggerConfig: { segmentId: vipSeg?.id ?? "" },
+        status: "ACTIVE", runs: 312, conversions: 141,
+        graph: {
+          nodes: [
+            { id: "n1", type: "trigger", label: "Enters VIP", x: 60, y: 80, config: { segmentId: vipSeg?.id ?? "" } },
+            { id: "n2", type: "message", label: "WhatsApp: thank you", x: 260, y: 80, config: { channel: "WHATSAPP", templateName: "welcome_v1" } },
+            { id: "n3", type: "wait", label: "Wait 30d", x: 460, y: 80, config: { amount: 30, unit: "days" } },
+            { id: "n4", type: "message", label: "Push: early access", x: 660, y: 80, config: { channel: "PUSH", subject: "VIP early access", body: "Shop the new drop 24h before everyone else." } },
+          ],
+          edges: [
+            { id: "e1", from: "n1", to: "n2" },
+            { id: "e2", from: "n2", to: "n3" },
+            { id: "e3", from: "n3", to: "n4" },
+          ],
+        },
+      },
+    ];
+
+    for (const j of journeys) {
+      await db.journey.create({
+        data: {
+          brandId: b.id,
+          name: j.name,
+          trigger: j.trigger,
+          triggerConfig: JSON.stringify(j.triggerConfig),
+          graph: JSON.stringify(j.graph),
+          status: j.status,
+          runs: j.runs,
+          conversions: j.conversions,
+        },
+      });
+    }
   }
 
   // Audit
