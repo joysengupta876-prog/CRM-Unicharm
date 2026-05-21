@@ -4,20 +4,22 @@ import { Card } from "@/components/ui/card";
 import { Table, Thead, Tbody, Tr, Th, Td } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+import { InviteUserButton } from "./invite-user-button";
 
 const ROLE_VARIANT: Record<string, "info" | "success" | "warning" | "default"> = {
   SUPER_ADMIN: "info", BRAND_ADMIN: "info", MARKETER: "success", ANALYST: "default", AGENT: "warning",
 };
 
 export default async function UsersAdminPage() {
-  const { users } = await serverApi<{ users: any[] }>("/admin/users");
+  const [{ users }, { brands }] = await Promise.all([
+    serverApi<{ users: any[] }>("/admin/users"),
+    serverApi<{ brands: any[] }>("/admin/brands"),
+  ]);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Users & roles" description={`${users.length} users`} actions={<Button size="sm"><Plus size={14} /> Invite user</Button>} />
+      <PageHeader title="Users & roles" description={`${users.length} users`} actions={<InviteUserButton brands={brands} />} />
       <Card>
         <Table>
           <Thead>
@@ -44,7 +46,7 @@ export default async function UsersAdminPage() {
                 <Td><Badge variant={ROLE_VARIANT[u.role]}>{u.role}</Badge></Td>
                 <Td>
                   <div className="flex flex-wrap gap-1">
-                    {u.brandAccess.length === 0 ? <span className="text-xs text-muted">—</span> : u.brandAccess.map((ba) => (
+                    {u.brandAccess.length === 0 ? <span className="text-xs text-muted">—</span> : u.brandAccess.map((ba: any) => (
                       <span key={ba.id} className="rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ background: `${ba.brand.color}1a`, color: ba.brand.color }}>{ba.brand.name}</span>
                     ))}
                   </div>

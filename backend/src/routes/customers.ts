@@ -15,7 +15,7 @@ customersRouter.get("/", requirePerm("customer.read"), async (req, res) => {
   const q = (req.query.q as string)?.trim();
   const lifecycle = req.query.lifecycle as string | undefined;
   const page = Math.max(1, parseInt((req.query.page as string) ?? "1"));
-  const take = Math.min(100, parseInt((req.query.take as string) ?? "25"));
+  const take = Math.min(10000, parseInt((req.query.take as string) ?? "25"));
   const skip = (page - 1) * take;
 
   const where = {

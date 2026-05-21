@@ -27,7 +27,7 @@ export function Topbar() {
     <header className="sticky top-0 z-20 flex h-14 items-center gap-2 sm:gap-3 border-b border-border bg-surface/80 px-3 sm:px-5 backdrop-blur">
       <MobileDrawer />
 
-      <form onSubmit={submitSearch} className="relative flex-1 max-w-md" role="search">
+      <form onSubmit={submitSearch} className="relative max-w-md flex-1 sm:flex-none sm:w-80" role="search">
         <label htmlFor="topbar-search" className="sr-only">Search customers</label>
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <input
@@ -40,6 +40,8 @@ export function Topbar() {
         />
       </form>
 
+      {/* Right cluster: brand switcher, notifications, user menu pinned right */}
+      <div className="ml-auto flex items-center gap-2 sm:gap-3">
       <BrandSwitcher />
 
       <div className="relative">
@@ -115,6 +117,7 @@ export function Topbar() {
             </>
           )}
         </AnimatePresence>
+      </div>
       </div>
     </header>
   );

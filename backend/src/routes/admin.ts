@@ -1,7 +1,10 @@
 import { Router } from "express";
+import { z } from "zod";
+import bcrypt from "bcryptjs";
 import { db } from "../db.js";
 import { requirePerm } from "../middleware/auth.js";
-import { activeBrandIds } from "../lib/rbac.js";
+import { activeBrandIds, canAccessBrand } from "../lib/rbac.js";
+import { logAudit } from "../services/audit.js";
 
 export const adminRouter = Router();
 
@@ -11,6 +14,42 @@ adminRouter.get("/users", requirePerm("user.read"), async (_req, res) => {
     include: { brandAccess: { include: { brand: true } } },
   });
   res.json({ users });
+});
+
+const InviteSchema = z.object({
+  name: z.string().min(1),
+  email: z.string().email(),
+  role: z.enum(["SUPER_ADMIN", "BRAND_ADMIN", "MARKETER", "ANALYST", "AGENT"]),
+  brandIds: z.array(z.string().cuid()).default([]),
+  password: z.string().min(6).optional(),
+});
+
+adminRouter.post("/users", requirePerm("user.create"), async (req, res) => {
+  const user = req.user!;
+  const parsed = InviteSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid payload" });
+  const { name, email, role, brandIds, password } = parsed.data;
+
+  const existing = await db.user.findUnique({ where: { email } });
+  if (existing) return res.status(409).json({ error: "A user with that email already exists" });
+
+  // Non-super admins can only grant brands they themselves can access.
+  if (user.role !== "SUPER_ADMIN" && !brandIds.every((id) => canAccessBrand(user, id))) {
+    return res.status(403).json({ error: "Cannot grant a brand you don't have access to" });
+  }
+
+  // Demo: invite creates an active account with a temporary password.
+  const temp = password ?? "changeme123";
+  const created = await db.user.create({
+    data: {
+      name, email, role,
+      passwordHash: await bcrypt.hash(temp, 10),
+      brandAccess: { create: brandIds.map((brandId) => ({ brandId })) },
+    },
+    include: { brandAccess: { include: { brand: true } } },
+  });
+  await logAudit({ userId: user.id, action: "user.create", entityType: "User", entityId: created.id, metadata: { role } });
+  res.status(201).json({ user: created, tempPassword: password ? undefined : temp });
 });
 
 adminRouter.get("/brands", requirePerm("user.read"), async (_req, res) => {

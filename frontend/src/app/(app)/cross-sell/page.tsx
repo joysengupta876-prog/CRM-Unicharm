@@ -4,9 +4,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Stat } from "@/components/ui/stat";
 import { Stagger, StaggerItem, FadeIn } from "@/components/motion/fade-in";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { formatINR, formatNum } from "@/lib/utils";
 import { Users, Network, ShoppingBag, ArrowRight } from "lucide-react";
+import { AddToCampaignButton } from "./add-to-campaign-button";
 
 type Matrix = { brand: { id: string; slug: string; name: string; color: string }; row: number[] }[];
 
@@ -62,7 +62,7 @@ export default async function CrossSellPage() {
                       <p className="mt-0.5 text-xs text-muted">{o.reason}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {o.ownedBrandSlugs.map((s) => (
+                      {o.ownedBrandSlugs.map((s: string) => (
                         <span key={s} className="h-3 w-3 rounded-full" style={{ background: brandColors[s] ?? "#888" }} title={s} />
                       ))}
                       <ArrowRight size={14} className="text-muted" />
@@ -71,7 +71,7 @@ export default async function CrossSellPage() {
                       </span>
                     </div>
                     <p className="w-24 text-right text-xs font-medium tabular-nums">{formatINR(o.totalCLTV)}</p>
-                    <Button size="sm" variant="outline">Add to campaign</Button>
+                    <AddToCampaignButton personId={o.personId} brandSlug={o.missingBrandSlug} brandName={o.missingBrandName} />
                   </li>
                 ))}
               </ul>
